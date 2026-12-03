@@ -38,6 +38,7 @@
 - [nook이 하는 일](#nook이-하는-일)
 - [주요 기능](#주요-기능)
 - [시작하기](#시작하기)
+  - [로컬 개발 환경 실행](#로컬-개발-환경-실행)
 - [아키텍처](#아키텍처)
 - [의사결정](#의사결정)
 - [참고](#참고)
@@ -105,27 +106,55 @@
 
 ## 시작하기
 
+Node.js 24.15 이상(24.x 기준)과 npm을 준비하고 Docker Compose를 사용할 수 있도록 Docker를 실행합니다.
+
+### 로컬 개발 환경 실행
+
+**1. 저장소 루트에서 환경 변수 파일을 준비합니다.** 처음 설정할 때 한 번만 실행합니다.
+
 ```bash
-# MySQL(3307), Redis(6380) 실행
-docker compose up -d
-
-# 백엔드
-cd backend
-cp .env.example .env            # JWT 시크릿 두 개를 서로 다른 랜덤 값으로 바꾸기
-npm install
-npm run migration:run
-npm run seed:run -- --repeat=10 --batch=1000   # 유저 1만 명, 스테이 3만 개
-npm run start:dev               # http://localhost:3000
-
-# 프론트엔드
-cd ../frontend
-cp .env.example .env.local      # VITE_NAVER_MAP_CLIENT_ID에 네이버 지도 Client ID 입력
-npm install
-npm run dev                     # http://localhost:5173
+cp -n backend/.env.example backend/.env
+cp -n frontend/.env.example frontend/.env.local
 ```
 
-- 네이버 클라우드 플랫폼 Maps 애플리케이션의 Web 서비스 URL에 `http://localhost:5173`을 등록해야 지도가 뜹니다. 키가 없어도 지역 버튼으로 검색할 수 있습니다.
-- 요구 사항: Node.js 22.12 이상, Docker
+- `backend/.env`의 `JWT_ACCESS_SECRET`과 `JWT_REFRESH_SECRET`에는 `openssl rand -hex 32`를 두 번 실행해 나온 값을 하나씩 넣습니다.
+- 지도를 사용하려면 `frontend/.env.local`의 `VITE_NAVER_MAP_CLIENT_ID`에 네이버 클라우드 플랫폼 Maps의 Client ID를 넣고, 해당 애플리케이션의 Web 서비스 URL에 `http://localhost:5173`을 등록합니다. 키가 없어도 지역 버튼으로 숙소를 검색할 수 있습니다.
+
+**2. 같은 터미널에서 MySQL과 Redis를 실행합니다.** 로컬 포트는 각각 `3307`과 `6380`입니다.
+
+```bash
+docker compose up -d mysql redis
+docker compose exec mysql mysql --protocol=TCP -unook -pnook nook -e 'SELECT 1'
+```
+
+처음 실행하면 MySQL이 `nook` 데이터베이스를 만드는 데 시간이 걸립니다. 연결 오류가 나면 잠시 후 두 번째 명령을 다시 실행하고, 결과에 `1`이 나오면 다음 단계로 넘어갑니다.
+
+**3. DB 스키마를 적용하고 검색용 샘플 데이터를 넣습니다.**
+
+```bash
+cd backend
+npm ci
+npm run migration:run
+npm run seed:run -- --repeat=10 --batch=1000
+```
+
+시드 명령은 유저 1만 명과 스테이 3만 개를 추가합니다. 데이터는 MySQL 볼륨에 보관되므로 서버를 다시 켤 때는 시딩을 건너뜁니다.
+
+**4. 같은 터미널(`backend/`)에서 API 서버를 실행합니다.** 기본 주소는 `http://localhost:3000`입니다.
+
+```bash
+npm run start:dev
+```
+
+**5. API 서버를 켜 둔 채 새 터미널을 열고 저장소 루트에서 프론트엔드를 실행합니다.**
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+브라우저에서 [로컬 앱](http://localhost:5173)을 열고 지역 버튼을 누르면 시딩한 스테이를 확인할 수 있습니다.
 
 <br />
 
